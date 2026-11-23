@@ -100,6 +100,7 @@ void UCombatHitReactionComponent::HandleDamageResolved(
 {
 	if (Result != ECombatDamageResult::Applied ||
 		!Attempt.bCanTriggerHitReaction ||
+		(bOwnsReactionTag && !Attempt.bRefreshActiveStagger) ||
 		!IsValid(HitReactionMontage) ||
 		StaggerDuration <= KINDA_SMALL_NUMBER)
 	{

@@ -43,6 +43,10 @@ struct ASHENOATHCOMBAT_API FCombatDamageAttempt
 	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage")
 	bool bCanTriggerHitReaction = true;
 
+	// Damage can still apply while the receiver keeps its current reaction timer.
+	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage")
+	bool bRefreshActiveStagger = true;
+
 	// Optional per-execution SetByCaller value, applied only when its tag is valid.
 	// The Effect decides which attribute consumes this value.
 	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage")
