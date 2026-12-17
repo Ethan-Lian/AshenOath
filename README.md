@@ -1,6 +1,6 @@
 # AshenOath
 
-AshenOath 是使用 Unreal Engine 5.8 开发的单人第三人称 Boss 战项目。玩家在竞技场中运用连招、蓄力重击、闪避和治疗与 Boss 战斗。项目重点包括 GAS 战斗动作、可复用战斗组件，以及 StateTree 和 Utility Scoring 驱动的 Boss AI。
+AshenOath 是使用 Unreal Engine 5.9 开发的单人第三人称 Boss 战项目。玩家在竞技场中运用连招、蓄力重击、闪避和治疗与 Boss 战斗。项目重点包括 GAS 战斗动作、可复用战斗组件，以及 StateTree 和 Utility Scoring 驱动的 Boss AI。
 
 ## 架构总览
 
@@ -22,9 +22,13 @@ AshenOath 是使用 Unreal Engine 5.8 开发的单人第三人称 Boss 战项目
 
 **3. Boss AI**
 
-Boss 拥有单次挥击、连续挥击、蓄力重挥和突进挥击四种招式。StateTree 编排决策、接近、观察、攻击和恢复，Utility Scoring 根据距离、朝向、冷却和近期出招选择动作。
+Boss 的常规攻击包括单次挥击、连续挥击、蓄力重挥和突进挥击四种招式。StateTree 编排决策、接近、观察、攻击和恢复，Utility Scoring 根据距离、朝向、冷却和近期出招选择动作。
 
 Pressure 随已受理的攻击累积，达到上限后 Boss 进入喘息；观察阶段释放 Pressure，降至恢复阈值后继续进攻。
+
+**亡魂天坠（Soul Star）** 在 Boss 生命首次降至阶段阈值以下时触发。Boss 分批发射骷髅投射物，使用每个 Boss 独立的对象池分帧预热、回收和复用实例。
+
+在 UE 5.9 Editor 的常规负载下，帧时间 P99 从 50.21 ms 降至 22.67 ms，P50 从 9.91 ms 升至 12.11 ms。各档负载、采样方法和取舍见[投射物对象池性能报告](docs/performance/soul-star-projectile-pool.md)。
 
 **4. 对局流程与表现**
 
@@ -38,7 +42,11 @@ HUD 展示玩家生命、耐力、治疗次数、重击蓄力状态和 Boss 生�
 
 具体 GameplayAbility 管理单次动作生命周期，AbilityTask 处理异步工作，ActionData 保存配置；通用战斗组件不依赖具体玩家、Boss 或 UI 类型。
 
-### 项目文档
+## 仓库范围
+
+仓库提供 C++ 源码、配置和设计文档。地图、角色、动画及技能配置资产需另行准备，克隆后无法直接运行完整对局。
+
+## 项目文档
 
 - [架构总览](docs/arch/architecture.md)
 - [GAS 与属性](docs/systems/ability-system.md) · [战斗动作与伤害](docs/systems/combat-actions.md)
