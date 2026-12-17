@@ -11,16 +11,20 @@ class UAbilitySystemComponent;
 class UGameplayEffect;
 class UGameplayAbility;
 class UStateTreeComponent;
+class UAshenOathActionData;
 class UAshenOathMeleeActionData;
 class UAshenOathBossComboActionData;
 class UAshenOathBossChargedSwingActionData;
 class UAshenOathBossDashSwingActionData;
+class UAshenOathBossSoulStarActionData;
+class UAshenOathSoulSkullPoolComponent;
 class UCombatDamageComponent;
 class UCombatMeleeComponent;
 class UAshenOathBossSingleSwingAbility;
 class UAshenOathBossComboAbility;
 class UAshenOathBossChargedSwingAbility;
 class UAshenOathBossDashSwingAbility;
+class UAshenOathBossSoulStarAbility;
 class UCombatHitReactionComponent;
 class UCombatDeathComponent;
 class UAshenOathCombatFeedbackComponent;
@@ -34,7 +38,9 @@ enum class EAshenOathBossAttackType : uint8
 	SingleSwing,
 	Combo,
 	ChargedSwing,
-	DashSwing
+	DashSwing,
+	SoulStar,
+	Count UMETA(Hidden)
 };
 
 UENUM(BlueprintType)
@@ -94,6 +100,7 @@ public:
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	const UAshenOathAttributeSet* GetAttributeSet() const;
+	const AActor* GetSoulStarArenaAnchor() const { return SoulStarArenaAnchor; }
 
 	// GameMode calls this after the arena entrance sequence finishes.
 	void StartCombatLogic();
@@ -160,7 +167,7 @@ private:
 
 	bool GrantAbilityIfNeeded(
 		TSubclassOf<UGameplayAbility> AbilityClass,
-		UAshenOathMeleeActionData* ActionData,
+		UAshenOathActionData* ActionData,
 		FGameplayAbilitySpecHandle& InOutHandle
 	);
 
@@ -207,6 +214,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "AshenOath|AI")
 	TObjectPtr<UAshenOathBossDecisionComponent> DecisionComponent;
 
+	UPROPERTY(VisibleAnywhere, Category = "AshenOath|Combat")
+	TObjectPtr<UAshenOathSoulSkullPoolComponent> SoulSkullPool;
+
+	UPROPERTY(EditInstanceOnly, Category = "AshenOath|Combat|Boss")
+	TObjectPtr<AActor> SoulStarArenaAnchor;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AshenOath|Combat", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCombatDamageComponent> CombatDamageComponent;
 
@@ -246,6 +259,12 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|Combat|Boss")
 	TSubclassOf<UAshenOathBossDashSwingAbility> DashSwingAbilityClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|Combat|Boss")
+	TObjectPtr<UAshenOathBossSoulStarActionData> SoulStarAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|Combat|Boss")
+	TSubclassOf<UAshenOathBossSoulStarAbility> SoulStarAbilityClass;
+
 	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|AI")
 	int32 CombatDecisionSeed = 1337;
 
@@ -253,6 +272,7 @@ private:
 	FGameplayAbilitySpecHandle ComboAbilitySpecHandle;
 	FGameplayAbilitySpecHandle ChargedSwingAbilitySpecHandle;
 	FGameplayAbilitySpecHandle DashSwingAbilitySpecHandle;
+	FGameplayAbilitySpecHandle SoulStarAbilitySpecHandle;
 
 	FAshenOathBossAttackRequestHandle ActiveBossAttackRequest;
 	FGameplayAbilitySpecHandle ActiveBossAttackSpec;

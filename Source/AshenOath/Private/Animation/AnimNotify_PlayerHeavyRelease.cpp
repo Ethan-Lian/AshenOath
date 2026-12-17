@@ -1,6 +1,6 @@
 #include "Animation/AnimNotify_PlayerHeavyRelease.h"
 
-#include "AbilitySystem/Ability/AshenOathHeavyAttackAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHeavyAttackAbility.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "Animation/ActiveMontageInstanceScope.h"

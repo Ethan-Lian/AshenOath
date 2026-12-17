@@ -1,8 +1,8 @@
-#include "AbilitySystem/Ability/AshenOathHeavyAttackAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHeavyAttackAbility.h"
 
 #include "AbilitySystem/AshenOathAttributeSet.h"
 #include "AbilitySystem/AshenOathStaminaRecoveryComponent.h"
-#include "AbilitySystem/Data/AshenOathHeavyAttackData.h"
+#include "AbilitySystem/Data/Player/AshenOathHeavyAttackData.h"
 #include "AbilitySystemComponent.h"
 #include "ActiveGameplayEffectHandle.h"
 #include "Animation/AnimInstance.h"

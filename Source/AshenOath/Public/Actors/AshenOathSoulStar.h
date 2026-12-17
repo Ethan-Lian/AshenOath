@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
@@ -7,7 +7,7 @@
 
 class AAshenOathSoulSkullProjectile;
 class UAshenOathBossSoulStarActionData;
-struct FAshenOathSoulSkullLaunchParams;
+class UAshenOathSoulSkullPoolComponent;
 
 UCLASS()
 class ASHENOATH_API AAshenOathSoulStar : public AActor
@@ -22,36 +22,31 @@ public:
 		const FVector& ArenaCenter,
 		AActor* Target);
 
-	bool IsInFinale() const;
+	void HandleSkullFinished(AAshenOathSoulSkullProjectile& Skull);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Soul Star")
-	void OnFinaleBurst(int32 VisualSkullCount);
+	void OnBombardmentEnded();
 
 private:
 	enum class EPhase : uint8
 	{
 		Ready,
 		Bombarding,
-		ReleasingFinale,
 		Draining
 	};
 
 	void EndBombardment();
-	void SpawnNextSkull();
-	void LaunchFinaleWave();
-	void SpawnSkull(const FAshenOathSoulSkullLaunchParams& LaunchParams);
+	void SpawnSkullBatch();
+	void SpawnSkull();
 	bool TryPickImpactLocationInCircle(
 		const FVector& SampleCenter,
 		float SampleRadius,
-		FVector& OutImpactLocation,
-		const FVector& ExclusionCenter = FVector::ZeroVector,
-		float ExclusionRadius = 0.0f) const;
+		FVector& OutImpactLocation) const;
 
-	UFUNCTION()
-	void HandleSkullDestroyed(AActor* DestroyedActor);
+	TWeakObjectPtr<UAshenOathSoulSkullPoolComponent> SkullPool;
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UAshenOathBossSoulStarActionData> ActiveActionData;

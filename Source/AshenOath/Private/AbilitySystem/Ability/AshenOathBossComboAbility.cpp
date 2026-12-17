@@ -1,6 +1,6 @@
-#include "AbilitySystem/Ability/AshenOathBossComboAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossComboAbility.h"
 
-#include "AbilitySystem/Data/AshenOathBossComboActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossComboActionData.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "GameplayTags/AshenOathGameplayTags.h"

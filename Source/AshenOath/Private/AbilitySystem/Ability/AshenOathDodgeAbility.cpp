@@ -1,9 +1,9 @@
-#include "AbilitySystem/Ability/AshenOathDodgeAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathDodgeAbility.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "AbilitySystem/Tasks/AshenOathAbilityTask_RecoverFacing.h"
 #include "AbilitySystemComponent.h"
-#include "AbilitySystem/Data/AshenOathDodgeActionData.h"
+#include "AbilitySystem/Data/Player/AshenOathDodgeActionData.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"

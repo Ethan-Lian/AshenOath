@@ -1,4 +1,4 @@
-#include "AbilitySystem/Ability/AshenOathBossSingleSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossSingleSwingAbility.h"
 
 #include "AbilitySystem/Data/AshenOathMeleeActionData.h"
 #include "Animation/AnimMontage.h"

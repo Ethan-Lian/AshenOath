@@ -3,16 +3,19 @@
 #include "AI/AshenOathBossDecisionComponent.h"
 #include "AIController.h"
 #include "AbilitySystemComponent.h"
-#include "AbilitySystem/Ability/AshenOathBossSingleSwingAbility.h"
-#include "AbilitySystem/Ability/AshenOathBossComboAbility.h"
-#include "AbilitySystem/Ability/AshenOathBossChargedSwingAbility.h"
-#include "AbilitySystem/Ability/AshenOathBossDashSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossSingleSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossComboAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossChargedSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossDashSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossSoulStarAbility.h"
 #include "AbilitySystem/AshenOathAttributeSet.h"
 #include "AbilitySystem/Data/AshenOathMeleeActionData.h"
-#include "AbilitySystem/Data/AshenOathBossComboActionData.h"
-#include "AbilitySystem/Data/AshenOathBossChargedSwingActionData.h"
-#include "AbilitySystem/Data/AshenOathBossDashSwingActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossComboActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossChargedSwingActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossDashSwingActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossSoulStarActionData.h"
 #include "Actions/CombatMeleeComponent.h"
+#include "Actors/AshenOathSoulSkullPoolComponent.h"
 #include "Reaction/CombatHitReactionComponent.h"
 #include "Death/CombatDeathComponent.h"
 #include "Feedback/AshenOathCombatFeedbackComponent.h"
@@ -36,6 +39,7 @@ AAshenOathBossCharacter::AAshenOathBossCharacter()
 
 	StateTreeComponent = CreateDefaultSubobject<UStateTreeComponent>(TEXT("StateTreeComponent"));
 	DecisionComponent = CreateDefaultSubobject<UAshenOathBossDecisionComponent>(TEXT("DecisionComponent"));
+	SoulSkullPool = CreateDefaultSubobject<UAshenOathSoulSkullPoolComponent>(TEXT("SoulSkullPool"));
 
 	CombatDamageComponent = CreateDefaultSubobject<UCombatDamageComponent>(TEXT("CombatDamageComponent"));
 	CombatDamageComponent->ConfigureInvulnerabilityTag(AshenOathGameplayTags::State_Invulnerable);
@@ -46,7 +50,8 @@ AAshenOathBossCharacter::AAshenOathBossCharacter()
 	HitReactionComponent->ConfigureGameplayTags(
 		AshenOathGameplayTags::State_Staggered,
 		AshenOathGameplayTags::State_Dead,
-		AshenOathGameplayTags::Ability_Action
+		AshenOathGameplayTags::Ability_Action,
+		AshenOathGameplayTags::State_Invulnerable
 	);
 	DeathComponent = CreateDefaultSubobject<UCombatDeathComponent>(TEXT("DeathComponent"));
 	DeathComponent->ConfigureDeathContract(
@@ -61,6 +66,7 @@ AAshenOathBossCharacter::AAshenOathBossCharacter()
 	ComboAbilityClass = UAshenOathBossComboAbility::StaticClass();
 	ChargedSwingAbilityClass = UAshenOathBossChargedSwingAbility::StaticClass();
 	DashSwingAbilityClass = UAshenOathBossDashSwingAbility::StaticClass();
+	SoulStarAbilityClass = UAshenOathBossSoulStarAbility::StaticClass();
 
 	StateTreeComponent->SetStartLogicAutomatically(false);
 }
@@ -117,6 +123,11 @@ void AAshenOathBossCharacter::BeginPlay()
 	{
 		return;
 	}
+
+	if (SoulStarAction)
+	{
+		SoulSkullPool->InitializePool(*SoulStarAction);
+	}
 }
 
 void AAshenOathBossCharacter::StartCombatLogic()
@@ -135,11 +146,13 @@ void AAshenOathBossCharacter::StartCombatLogic()
 		return;
 	}
 
+	DecisionComponent->StartWatchingForSoulStar();
 	StateTreeComponent->StartLogic();
 }
 
 void AAshenOathBossCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	DecisionComponent->StopWatchingForSoulStar();
 	DecisionComponent->ClearPendingCombatDecision();
 	if (DeathComponent && DeathStartedHandle.IsValid())
 	{
@@ -175,6 +188,7 @@ void AAshenOathBossCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ComboAbilitySpecHandle = FGameplayAbilitySpecHandle();
 	ChargedSwingAbilitySpecHandle = FGameplayAbilitySpecHandle();
 	DashSwingAbilitySpecHandle = FGameplayAbilitySpecHandle();
+	SoulStarAbilitySpecHandle = FGameplayAbilitySpecHandle();
 	SingleSwingEndedEvent.Clear();
 	BossAttackEndedEvent.Clear();
 
@@ -273,12 +287,14 @@ bool AAshenOathBossCharacter::GrantConfiguredAbilities()
 		(!ChargedSwingAction || GrantAbilityIfNeeded(
 			ChargedSwingAbilityClass, ChargedSwingAction, ChargedSwingAbilitySpecHandle)) &&
 		(!DashSwingAction || GrantAbilityIfNeeded(
-			DashSwingAbilityClass, DashSwingAction, DashSwingAbilitySpecHandle));
+			DashSwingAbilityClass, DashSwingAction, DashSwingAbilitySpecHandle)) &&
+		(!SoulStarAction || GrantAbilityIfNeeded(
+			SoulStarAbilityClass, SoulStarAction, SoulStarAbilitySpecHandle));
 }
 
 bool AAshenOathBossCharacter::GrantAbilityIfNeeded(
 	const TSubclassOf<UGameplayAbility> AbilityClass,
-	UAshenOathMeleeActionData* ActionData,
+	UAshenOathActionData* ActionData,
 	FGameplayAbilitySpecHandle& InOutHandle)
 {
 	if (InOutHandle.IsValid())
@@ -331,6 +347,7 @@ void AAshenOathBossCharacter::HandleAbilityEnded(const FAbilityEndedData& EndedD
 void AAshenOathBossCharacter::StopCombatForMatchEnd()
 {
 	CombatFeedbackComponent->StopCombatVocals();
+	DecisionComponent->StopWatchingForSoulStar();
 	DecisionComponent->ClearPendingCombatDecision();
 	if (StateTreeComponent)
 	{
@@ -412,7 +429,8 @@ bool AAshenOathBossCharacter::CanStartBossAttack(
 			AbilitySystemComponent->HasMatchingGameplayTag(
 				AshenOathGameplayTags::State_Dead) ||
 			AbilitySystemComponent->HasMatchingGameplayTag(
-				AshenOathGameplayTags::State_Staggered))
+				AshenOathGameplayTags::State_Staggered) ||
+			!DecisionComponent->IsAttackAllowed(AttackType))
 	{
 		return false;
 	}
@@ -602,6 +620,12 @@ FGameplayAbilitySpecHandle AAshenOathBossCharacter::ResolveBossAttackSpec(EAshen
 
 	case EAshenOathBossAttackType::DashSwing:
 		return DashSwingAbilitySpecHandle;
+
+	case EAshenOathBossAttackType::SoulStar:
+		return SoulStarAbilitySpecHandle;
+
+	case EAshenOathBossAttackType::Count:
+		break;
 	}
 
 	return FGameplayAbilitySpecHandle();

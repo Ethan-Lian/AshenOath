@@ -2,7 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
-#include "AbilitySystem/Data/AshenOathComboAttackData.h"
+#include "AbilitySystem/Data/Player/AshenOathComboAttackData.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimNotifyState_CombatHitWindow.h"

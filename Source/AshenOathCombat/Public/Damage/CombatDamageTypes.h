@@ -43,9 +43,17 @@ struct ASHENOATHCOMBAT_API FCombatDamageAttempt
 	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage")
 	bool bCanTriggerHitReaction = true;
 
+	// Zero uses the receiving hit reaction component's configured duration.
+	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage", meta = (ClampMin = "0.0", Units = "s"))
+	float StaggerDurationOverride = 0.0f;
+
 	// Damage can still apply while the receiver keeps its current reaction timer.
 	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage")
 	bool bRefreshActiveStagger = true;
+
+	// Attacks with their own impact effect can omit the target's generic hit particles.
+	UPROPERTY(BlueprintReadWrite, Category = "Combat Damage|Presentation")
+	bool bSuppressTargetHitEffect = false;
 
 	// Optional per-execution SetByCaller value, applied only when its tag is valid.
 	// The Effect decides which attribute consumes this value.

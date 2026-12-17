@@ -2,11 +2,17 @@
 
 #include "AbilitySystem/Data/Boss/AshenOathBossSoulStarActionData.h"
 #include "Actors/AshenOathSoulSkullProjectile.h"
+#include "Actors/AshenOathSoulSkullPoolComponent.h"
 #include "CollisionQueryParams.h"
 #include "Components/SceneComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "ProfilingDebugging/MiscTrace.h"
+
+CSV_DEFINE_CATEGORY(SoulStar, true);
 
 AAshenOathSoulStar::AAshenOathSoulStar()
 {
@@ -24,138 +30,120 @@ bool AAshenOathSoulStar::StartBombardment(
 		!ActionData->SkullClass || !ActionData->DamageEffect ||
 		!FMath::IsFinite(ActionData->StarHeight) || ActionData->StarHeight <= 0.0f ||
 		!FMath::IsFinite(ActionData->BombardmentDurationSeconds) || ActionData->BombardmentDurationSeconds <= 0.0f ||
-		!FMath::IsFinite(ActionData->SkullsPerSecond) || ActionData->SkullsPerSecond <= 0.0f ||
+		ActionData->SkullsPerBatch <= 0 ||
+		!FMath::IsFinite(ActionData->SkullBatchIntervalSeconds) || ActionData->SkullBatchIntervalSeconds <= 0.0f ||
+		!FMath::IsFinite(ActionData->SkullFlightDurationSeconds) || ActionData->SkullFlightDurationSeconds <= 0.0f ||
 		!FMath::IsFinite(ActionData->ArenaRadius) || ActionData->ArenaRadius <= 0.0f ||
 		!FMath::IsFinite(ActionData->PlayerBiasRadius) || ActionData->PlayerBiasRadius <= 0.0f ||
-		!FMath::IsWithinInclusive(ActionData->PlayerBiasChance, 0.0f, 1.0f) ||
-		!FMath::IsFinite(ActionData->FinaleSafeRadius) || ActionData->FinaleSafeRadius < 0.0f)
+		!FMath::IsWithinInclusive(ActionData->PlayerBiasChance, 0.0f, 1.0f))
+	{
+		return false;
+	}
+
+	SkullPool = GetOwner()->FindComponentByClass<UAshenOathSoulSkullPoolComponent>();
+	if (!SkullPool.IsValid())
 	{
 		return false;
 	}
 
 	ActiveActionData = ActionData;
+
 	ArenaCenter = InArenaCenter;
+
 	Target = InTarget;
+
 	Phase = EPhase::Bombarding;
 
+	TRACE_BOOKMARK(TEXT("SoulStar_Bombardment_Start"));
+
 	FTimerManager& TimerManager = GetWorldTimerManager();
-	const float SpawnInterval = 1.0f / ActiveActionData->SkullsPerSecond;
-	TimerManager.SetTimer(SpawnTimer, this, &ThisClass::SpawnNextSkull, SpawnInterval, true);
+	FTimerManagerTimerParameters SpawnTimerParameters;
+	SpawnTimerParameters.bLoop = true;
+	SpawnTimerParameters.bMaxOncePerFrame = true;
+	TimerManager.SetTimer(
+		SpawnTimer, this, &ThisClass::SpawnSkullBatch, ActiveActionData->SkullBatchIntervalSeconds, SpawnTimerParameters);
 	TimerManager.SetTimer(
 		BombardmentTimer, this, &ThisClass::EndBombardment, ActiveActionData->BombardmentDurationSeconds, false);
 	SetActorLocation(ArenaCenter + FVector(0.0, 0.0, ActiveActionData->StarHeight));
 	return !IsActorBeingDestroyed();
 }
 
-bool AAshenOathSoulStar::IsInFinale() const
-{
-	return Phase == EPhase::ReleasingFinale || Phase == EPhase::Draining;
-}
-
 void AAshenOathSoulStar::EndBombardment()
 {
 	GetWorldTimerManager().ClearTimer(SpawnTimer);
-	Phase = EPhase::ReleasingFinale;
-	LaunchFinaleWave();
-	if (IsActorBeingDestroyed())
-	{
-		return;
-	}
-
-	// Failed launches can destroy skulls synchronously while the batch is still being built.
 	Phase = EPhase::Draining;
-	OnFinaleBurst(FMath::Max(0, ActiveActionData->FinaleVisualSkullCount));
+
+	TRACE_BOOKMARK(TEXT("SoulStar_Bombardment_End"));
+
+	OnBombardmentEnded();
 	if (!IsActorBeingDestroyed() && ActiveSkulls.IsEmpty())
 	{
 		Destroy();
 	}
 }
 
-void AAshenOathSoulStar::LaunchFinaleWave()
+void AAshenOathSoulStar::SpawnSkullBatch()
 {
-	const AActor* TargetActor = Target.Get();
-	if (!TargetActor)
+	TRACE_CPUPROFILER_EVENT_SCOPE(SoulStar_SpawnSkullBatch);
+	CSV_SCOPED_TIMING_STAT(SoulStar, SpawnBatch);
+
+	const int32 BatchSize = ActiveActionData->SkullsPerBatch;
+	for (int32 SkullIndex = 0; SkullIndex < BatchSize && !IsActorBeingDestroyed(); ++SkullIndex)
+	{
+		SpawnSkull();
+	}
+	CSV_CUSTOM_STAT(SoulStar, ActiveAfterBatch, ActiveSkulls.Num(), ECsvCustomStatOp::Set);
+}
+
+void AAshenOathSoulStar::SpawnSkull()
+{
+	UAshenOathSoulSkullPoolComponent* Pool = SkullPool.Get();
+	if (!Pool || !IsValid(GetOwner()))
 	{
 		return;
 	}
 
-	FAshenOathSoulSkullLaunchParams LaunchParams;
-	LaunchParams.DamageEffect = ActiveActionData->DamageEffect;
-	const FVector SafeCenter = TargetActor->GetActorLocation();
-	const float ExclusionRadius = ActiveActionData->FinaleSafeRadius + LaunchParams.BlastRadius;
-	const int32 ImpactSkullCount = ActiveActionData->FinaleImpactSkullCount;
-
-	for (int32 Index = 0; Index < ImpactSkullCount && !IsActorBeingDestroyed(); ++Index)
-	{
-		if (TryPickImpactLocationInCircle(
-			ArenaCenter, ActiveActionData->ArenaRadius, LaunchParams.ImpactLocation, SafeCenter, ExclusionRadius))
-		{
-			SpawnSkull(LaunchParams);
-		}
-	}
-}
-
-void AAshenOathSoulStar::SpawnNextSkull()
-{
 	const AActor* TargetActor = Target.Get();
-	const bool bSampleNearPlayer = TargetActor && FMath::FRand() < ActiveActionData->PlayerBiasChance;
+	const bool bSampleNearPlayer = TargetActor &&
+		FVector::DistSquared2D(TargetActor->GetActorLocation(), ArenaCenter) <= FMath::Square(ActiveActionData->ArenaRadius) &&
+		FMath::FRand() < ActiveActionData->PlayerBiasChance;
 	const FVector SampleCenter = bSampleNearPlayer ? TargetActor->GetActorLocation() : ArenaCenter;
 	const float SampleRadius = bSampleNearPlayer ? ActiveActionData->PlayerBiasRadius : ActiveActionData->ArenaRadius;
 
 	FAshenOathSoulSkullLaunchParams LaunchParams;
-	if (TryPickImpactLocationInCircle(SampleCenter, SampleRadius, LaunchParams.ImpactLocation))
+	if (!TryPickImpactLocationInCircle(SampleCenter, SampleRadius, LaunchParams.ImpactLocation))
 	{
-		LaunchParams.DamageEffect = ActiveActionData->DamageEffect;
-		SpawnSkull(LaunchParams);
-	}
-}
-
-void AAshenOathSoulStar::SpawnSkull(const FAshenOathSoulSkullLaunchParams& LaunchParams)
-{
-	AActor* Source = GetOwner();
-	if (!IsValid(Source))
-	{
+		CSV_CUSTOM_STAT(SoulStar, SampleMiss, 1, ECsvCustomStatOp::Accumulate);
 		return;
 	}
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = Source;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	TRACE_CPUPROFILER_EVENT_SCOPE(SoulStar_SpawnSkull);
 
-	AAshenOathSoulSkullProjectile* Skull = GetWorld()->SpawnActor<AAshenOathSoulSkullProjectile>(
-		ActiveActionData->SkullClass, GetActorLocation(), FRotator::ZeroRotator, SpawnParams);
-	if (!IsValid(Skull))
-	{
-		return;
-	}
+	LaunchParams.DamageEffect = ActiveActionData->DamageEffect;
+	LaunchParams.FlightDurationSeconds = ActiveActionData->SkullFlightDurationSeconds;
 
-	// Blueprint spawn callbacks can end the fight before SpawnActor returns.
-	if (IsActorBeingDestroyed())
+	LaunchParams.Origin = GetActorLocation();
+	if (AAshenOathSoulSkullProjectile* Skull = Pool->Acquire(*this))
 	{
-		Skull->Destroy();
-		return;
-	}
-
-	ActiveSkulls.Add(Skull);
-	Skull->OnDestroyed.AddDynamic(this, &ThisClass::HandleSkullDestroyed);
-	if (!Skull->Launch(LaunchParams))
-	{
-		Skull->Destroy();
+		ActiveSkulls.Add(Skull);
+		if (!Skull->Launch(LaunchParams))
+		{
+			HandleSkullFinished(*Skull);
+		}
 	}
 }
 
 bool AAshenOathSoulStar::TryPickImpactLocationInCircle(
 	const FVector& SampleCenter,
 	const float SampleRadius,
-	FVector& OutImpactLocation,
-	const FVector& ExclusionCenter,
-	const float ExclusionRadius) const
+	FVector& OutImpactLocation) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(SoulStar_PickImpactLocation);
+
 	constexpr int32 MaxSampleAttempts = 8;
 	constexpr double GroundTraceHalfHeight = 300.0;
 	constexpr double MinimumGroundNormalZ = 0.7;
 	const double ArenaRadiusSquared = FMath::Square(static_cast<double>(ActiveActionData->ArenaRadius));
-	const double ExclusionRadiusSquared = FMath::Square(static_cast<double>(ExclusionRadius));
 
 	const UWorld* World = GetWorld();
 	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SoulRainGround), false, this);
@@ -166,8 +154,7 @@ bool AAshenOathSoulStar::TryPickImpactLocationInCircle(
 	{
 		const FVector2D Offset = FMath::RandPointInCircle(SampleRadius);
 		const FVector Sample(SampleCenter.X + Offset.X, SampleCenter.Y + Offset.Y, ArenaCenter.Z);
-		if (FVector::DistSquared2D(Sample, ArenaCenter) > ArenaRadiusSquared ||
-			(ExclusionRadius > 0.0f && FVector::DistSquared2D(Sample, ExclusionCenter) < ExclusionRadiusSquared))
+		if (FVector::DistSquared2D(Sample, ArenaCenter) > ArenaRadiusSquared)
 		{
 			continue;
 		}
@@ -185,11 +172,17 @@ bool AAshenOathSoulStar::TryPickImpactLocationInCircle(
 	return false;
 }
 
-void AAshenOathSoulStar::HandleSkullDestroyed(AActor* DestroyedActor)
+void AAshenOathSoulStar::HandleSkullFinished(AAshenOathSoulSkullProjectile& Skull)
 {
-	const TWeakObjectPtr<AAshenOathSoulSkullProjectile> Skull(Cast<AAshenOathSoulSkullProjectile>(DestroyedActor));
-	if (ActiveSkulls.RemoveSingleSwap(Skull, EAllowShrinking::No) != 0 &&
-		Phase == EPhase::Draining && ActiveSkulls.IsEmpty())
+	if (!ActiveSkulls.RemoveSingleSwap(&Skull, EAllowShrinking::No))
+	{
+		return;
+	}
+	if (UAshenOathSoulSkullPoolComponent* Pool = SkullPool.Get())
+	{
+		Pool->Release(*this, Skull);
+	}
+	if (Phase == EPhase::Draining && ActiveSkulls.IsEmpty() && !IsActorBeingDestroyed())
 	{
 		Destroy();
 	}
@@ -202,12 +195,14 @@ void AAshenOathSoulStar::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	TimerManager.ClearTimer(SpawnTimer);
 
 	const TArray<TWeakObjectPtr<AAshenOathSoulSkullProjectile>> Skulls = MoveTemp(ActiveSkulls);
-	for (const TWeakObjectPtr<AAshenOathSoulSkullProjectile>& WeakSkull : Skulls)
+	if (UAshenOathSoulSkullPoolComponent* Pool = SkullPool.Get())
 	{
-		if (AAshenOathSoulSkullProjectile* Skull = WeakSkull.Get())
+		for (const TWeakObjectPtr<AAshenOathSoulSkullProjectile>& WeakSkull : Skulls)
 		{
-			Skull->OnDestroyed.RemoveDynamic(this, &ThisClass::HandleSkullDestroyed);
-			Skull->Destroy();
+			if (AAshenOathSoulSkullProjectile* Skull = WeakSkull.Get())
+			{
+				Pool->Release(*this, *Skull);
+			}
 		}
 	}
 

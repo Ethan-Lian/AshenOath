@@ -401,19 +401,15 @@ void UCombatMeleeComponent::SweepMeleeSegment(
 
 	TArray<FHitResult> HitResults;
 
-	{
-		TRACE_CPUPROFILER_EVENT_SCOPE(AshenOath_MeleeSweepQuery);
-
-		World->SweepMultiByObjectType(
-			HitResults,
-			Start,
-			End,
-			FQuat::Identity,
-			ObjectQueryParams,
-			FCollisionShape::MakeSphere(ActiveMeleeTraceRadius),
-			QueryParams
-		);
-	}
+	World->SweepMultiByObjectType(
+		HitResults,
+		Start,
+		End,
+		FQuat::Identity,
+		ObjectQueryParams,
+		FCollisionShape::MakeSphere(ActiveMeleeTraceRadius),
+		QueryParams
+	);
 
 	for (const FHitResult& HitResult : HitResults)
 	{

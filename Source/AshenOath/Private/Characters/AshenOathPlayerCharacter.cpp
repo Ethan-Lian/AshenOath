@@ -1,9 +1,9 @@
 #include "Characters/AshenOathPlayerCharacter.h"
 #include "AbilitySystem/AshenOathAttributeSet.h"
 #include "AbilitySystem/AshenOathStaminaRecoveryComponent.h"
-#include "AbilitySystem/Data/AshenOathHeavyAttackData.h"
-#include "AbilitySystem/Data/AshenOathComboAttackData.h"
-#include "AbilitySystem/Data/AshenOathHealActionData.h"
+#include "AbilitySystem/Data/Player/AshenOathHeavyAttackData.h"
+#include "AbilitySystem/Data/Player/AshenOathComboAttackData.h"
+#include "AbilitySystem/Data/Player/AshenOathHealActionData.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayEffect.h"
 #include "Camera/CameraComponent.h"
@@ -11,14 +11,14 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "GameplayTags/AshenOathGameplayTags.h"
 #include "AbilitySystem/Data/AshenOathActionData.h"
-#include "AbilitySystem/Data/AshenOathDodgeActionData.h"
+#include "AbilitySystem/Data/Player/AshenOathDodgeActionData.h"
 #include "Actions/CombatMeleeComponent.h"
 #include "Damage/CombatDamageComponent.h"
 #include "Defense/CombatDefenseComponent.h"
-#include "AbilitySystem/Ability/AshenOathDodgeAbility.h"
-#include "AbilitySystem/Ability/AshenOathComboAttackAbility.h"
-#include "AbilitySystem/Ability/AshenOathHeavyAttackAbility.h"
-#include "AbilitySystem/Ability/AshenOathHealAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathDodgeAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathComboAttackAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHeavyAttackAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHealAbility.h"
 #include "Reaction/CombatHitReactionComponent.h"
 #include "Death/CombatDeathComponent.h"
 #include "Feedback/AshenOathCombatFeedbackComponent.h"
@@ -593,8 +593,10 @@ bool AAshenOathPlayerCharacter::RequestToggleLockOn()
 		? World->GetAuthGameMode<AAshenOathGameMode>()
 		: nullptr;
 
-	return GameMode && GameMode->IsCombatActive() &&
-		CombatTargetingComponent->TrySetTarget(GameMode->GetActiveBoss());
+	AAshenOathBossCharacter* Boss = GameMode && GameMode->IsCombatActive() ? GameMode->GetActiveBoss() : nullptr;
+	return IsValid(Boss) &&
+		!Boss->GetAbilitySystemComponent()->HasMatchingGameplayTag(AshenOathGameplayTags::State_Invulnerable) &&
+		CombatTargetingComponent->TrySetTarget(Boss);
 }
 
 void AAshenOathPlayerCharacter::RequestClearLockOn()

@@ -4,11 +4,15 @@
 #include "GameFramework/Actor.h"
 #include "AshenOathSoulSkullProjectile.generated.h"
 
+class AAshenOathSoulStar;
 class UDecalComponent;
+class UNiagaraComponent;
 class UGameplayEffect;
+class UNiagaraSystem;
 
 struct FAshenOathSoulSkullLaunchParams
 {
+	FVector Origin = FVector::ZeroVector;
 	FVector ImpactLocation = FVector::ZeroVector;
 	float FlightDurationSeconds = 0.9f;
 	float BlastRadius = 80.0f;
@@ -28,6 +32,13 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	friend class UAshenOathSoulSkullPoolComponent;
+
+	void ResetForPool();
+
+	TWeakObjectPtr<AAshenOathSoulStar> ActiveStar;
+	TWeakObjectPtr<UNiagaraComponent> FlightTrail;
+
 	enum class EFlightState : uint8
 	{
 		Ready,
@@ -35,11 +46,17 @@ private:
 		Resolved
 	};
 
-	void ShowWarning();
+	void ShowWarning(float RemainingSeconds);
 	void ResolveImpact();
 
 	UPROPERTY(VisibleAnywhere, Category = "Soul Skull")
 	TObjectPtr<UDecalComponent> WarningDecal;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Soul Skull|Presentation")
+	TObjectPtr<UNiagaraSystem> FlightTrailEffect;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Soul Skull|Presentation")
+	TObjectPtr<UNiagaraSystem> ImpactEffect;
 
 	UPROPERTY(Transient)
 	TSubclassOf<UGameplayEffect> DamageEffect;

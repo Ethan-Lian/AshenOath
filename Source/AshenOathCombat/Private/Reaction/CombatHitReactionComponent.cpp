@@ -15,11 +15,13 @@ UCombatHitReactionComponent::UCombatHitReactionComponent()
 void UCombatHitReactionComponent::ConfigureGameplayTags(
 	const FGameplayTag& ReactionTag,
 	const FGameplayTag& InTerminalStateTag,
-	const FGameplayTag& InInterruptibleAbilityTag)
+	const FGameplayTag& InInterruptibleAbilityTag,
+	const FGameplayTag& InReactionImmunityTag)
 {
 	ReactionStateTag = ReactionTag;
 	TerminalStateTag = InTerminalStateTag;
 	InterruptibleAbilityTag = InInterruptibleAbilityTag;
+	ReactionImmunityTag = InReactionImmunityTag;
 }
 
 void UCombatHitReactionComponent::BeginPlay()
@@ -98,11 +100,13 @@ void UCombatHitReactionComponent::HandleDamageResolved(
 	const FCombatDamageAttempt& Attempt,
 	const ECombatDamageResult Result)
 {
+	const bool bHasDurationOverride = Attempt.StaggerDurationOverride > KINDA_SMALL_NUMBER;
+	const float ReactionDuration = bHasDurationOverride ? Attempt.StaggerDurationOverride : StaggerDuration;
 	if (Result != ECombatDamageResult::Applied ||
 		!Attempt.bCanTriggerHitReaction ||
 		(bOwnsReactionTag && !Attempt.bRefreshActiveStagger) ||
-		!IsValid(HitReactionMontage) ||
-		StaggerDuration <= KINDA_SMALL_NUMBER)
+		(!bHasDurationOverride && !IsValid(HitReactionMontage)) ||
+		!FMath::IsFinite(ReactionDuration) || ReactionDuration <= KINDA_SMALL_NUMBER)
 	{
 		return;
 	}
@@ -113,7 +117,8 @@ void UCombatHitReactionComponent::HandleDamageResolved(
 	if (!IsValid(Character) ||
 		Character->IsActorBeingDestroyed() ||
 		!IsValid(AbilitySystem) ||
-		AbilitySystem->HasMatchingGameplayTag(TerminalStateTag))
+		AbilitySystem->HasMatchingGameplayTag(TerminalStateTag) ||
+		(ReactionImmunityTag.IsValid() && AbilitySystem->HasMatchingGameplayTag(ReactionImmunityTag)))
 	{
 		return;
 	}
@@ -147,9 +152,14 @@ void UCombatHitReactionComponent::HandleDamageResolved(
 		Movement->StopMovementImmediately();
 	}
 
-	if (Character->PlayAnimMontage(HitReactionMontage) <= 0.0f)
+	if (IsValid(HitReactionMontage) && Character->PlayAnimMontage(HitReactionMontage) <= 0.0f && !bHasDurationOverride)
 	{
 		EndHitReaction();
+		return;
+	}
+
+	if (!bOwnsReactionTag)
+	{
 		return;
 	}
 
@@ -164,7 +174,7 @@ void UCombatHitReactionComponent::HandleDamageResolved(
 		StaggerTimerHandle,
 		this,
 		&UCombatHitReactionComponent::EndHitReaction,
-		StaggerDuration,
+		ReactionDuration,
 		false
 	);
 }

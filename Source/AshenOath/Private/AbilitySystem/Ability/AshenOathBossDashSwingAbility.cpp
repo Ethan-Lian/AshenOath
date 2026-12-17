@@ -1,6 +1,6 @@
-#include "AbilitySystem/Ability/AshenOathBossDashSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossDashSwingAbility.h"
 
-#include "AbilitySystem/Data/AshenOathBossDashSwingActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossDashSwingActionData.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "AbilitySystem/Tasks/AbilityTask_BossDashChase.h"
