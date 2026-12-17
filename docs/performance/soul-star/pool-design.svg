@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 980" width="1440" height="980" role="img" aria-labelledby="title">
+<title id="title">亡魂天坠 · 对象池的所有权、收发时序与重入</title>
+<defs>
+<style>
+text{font:20px 'Microsoft YaHei UI','Microsoft YaHei',sans-serif;fill:#1c3345}
+.title{font-size:40px;font-weight:bold}.sub{font-size:24px;font-weight:bold}.tag{font:bold 17px Consolas,monospace;letter-spacing:2px;fill:#14786f}
+.small{font-size:18px}.note{fill:#50677a}.warn{fill:#9c4019}.num{font:bold 20px Consolas,monospace;fill:#09746b}
+.line,.alt{fill:none;stroke:#107d72;stroke-width:3;marker-end:url(#arrow)}
+.alt{stroke:#ba5424;marker-end:url(#orange);stroke-dasharray:8 5}
+</style>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#107d72"/></marker>
+<marker id="orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ba5424"/></marker>
+</defs>
+<rect width="1440" height="980" fill="#f4f6f6"/>
+<text x="54" y="52" class="tag">ASHEN OATH   /   SOUL STAR                                      03   ·   OBJECT POOL</text>
+<text x="54" y="110" class="title">一次施法，一组活跃记录。一个 Boss，一个池。</text>
+<text x="54" y="151" class="note">GA 管施法和取消，主星管在途骷髅，Boss 组件保留可复用的 Actor。所有操作都在 Game Thread 上执行。</text>
+<rect x="54" y="193" width="390" height="212" rx="14" fill="#e0eaf3"/>
+<text x="80" y="234" class="sub">BossSoulStarAbility</text><text x="80" y="277">召唤 → 升空 → 轰炸 → 降落</text>
+<text x="80" y="320">持有本次 ActiveSoulStar</text><text x="80" y="363">取消时销毁主星，清理动作状态</text>
+<rect x="524" y="193" width="390" height="212" rx="14" fill="#e0eaf3"/>
+<text x="550" y="234" class="sub">SoulStar</text><text x="550" y="277">每 0.5 秒采样一批落点</text>
+<text x="550" y="320">ActiveSkulls 记录本次借用</text><text x="550" y="363">Draining 等到最后一颗才销毁</text>
+<rect x="994" y="193" width="390" height="212" rx="14" fill="#d6eee7"/>
+<text x="1020" y="234" class="sub">SoulSkullPoolComponent</text>
+<text x="1020" y="277">AllObjects 强引用全部实例</text>
+<text x="1020" y="320">FreeList 弱引用栈，后进先出</text><text x="1020" y="363">池 EndPlay 解绑并销毁实例</text>
+<path class="line" d="M444 293H522"/><text x="459" y="279" class="small">创建</text>
+<path class="line" d="M914 268H992"/><text x="933" y="254" class="small">借用</text>
+<path class="line" d="M914 352H992"/><text x="933" y="338" class="small">归还</text>
+<text x="54" y="462" class="tag">01   /   PROJECTILE LIFETIME</text>
+<rect x="54" y="490" width="340" height="128" rx="12" fill="white" stroke="#acccbf"/>
+<text x="80" y="530" class="sub">Ready · 空闲</text><text x="80" y="565">隐藏、关 Tick、无预警</text><text x="80" y="594" class="small note">弹栈后先绑定 ActiveStar</text>
+<rect x="550" y="490" width="340" height="128" rx="12" fill="white" stroke="#acccbf"/>
+<text x="576" y="530" class="sub">Falling · 飞行</text><text x="576" y="565">重写起点、朝向、时刻与伤害</text><text x="576" y="594" class="small note">最后 1 秒按剩余时间重启贴花</text>
+<rect x="1044" y="490" width="340" height="128" rx="12" fill="white" stroke="#acccbf"/>
+<text x="1070" y="530" class="sub">Resolved · 结算</text><text x="1070" y="565">先停 Tick 和预警，再做伤害</text><text x="1070" y="594" class="small note">返回后核对状态和所属主星</text>
+<path class="line" d="M394 558H548"/><text x="435" y="543" class="num">Launch</text>
+<path class="line" d="M890 558H1042"/><text x="938" y="543" class="num">2.0 s</text>
+<path class="line" d="M1214 618V682H224V620"/>
+<text x="340" y="666">通知主星 → RemoveSingleSwap 成功 → 校验归属 → ResetForPool → 压栈</text>
+<rect x="54" y="722" width="855" height="202" rx="14" fill="#fff0e0"/>
+<text x="80" y="765" class="sub warn">同步重入 · 伤害触发玩家死亡</text>
+<text x="80" y="808">ApplyDamageAttempt → 对局结束 → GA 取消 → 主星 EndPlay</text>
+<text x="80" y="846">主星先移走整个活跃数组，再逐一归还。原伤害调用返回时，</text>
+<text x="80" y="884">骷髅已离开 Resolved 或归属已变，旧调用直接退出，不再入栈。</text>
+<path class="alt" d="M1384 555H1409V704H870V721"/>
+<rect x="937" y="722" width="447" height="202" rx="14" fill="#d6eee7"/>
+<text x="963" y="765" class="sub">容量 · 每帧最多预热 8 个</text>
+<text x="963" y="808">常规　75 × 5 = 375　上限 450</text>
+<text x="963" y="846">压力　250 × 5 = 1250　上限 1500</text>
+<text x="963" y="884" class="small">空栈可扩容，到上限跳过并计数。</text>
+<text x="54" y="960" class="small note">当前配置有 4 批在途。为发射和落地的帧边界多预热 1 批，再留 1 批按需创建。更换关卡会重建 Boss 与整个池。</text>
+</svg>

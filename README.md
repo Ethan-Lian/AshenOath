@@ -2,6 +2,8 @@
 
 AshenOath 是使用 Unreal Engine 5.9 开发的单人第三人称 Boss 战项目。玩家在竞技场中运用连招、蓄力重击、闪避和治疗与 Boss 战斗。项目重点包括 GAS 战斗动作、可复用战斗组件，以及 StateTree 和 Utility Scoring 驱动的 Boss AI。
 
+[**性能报告 · 亡魂天坠投射物对象池**](docs/performance/soul-star-projectile-pool.md) · 查看 Unreal Insights 截图、对象池设计图和优化前后的帧时间对比。
+
 ## 架构总览
 
 ![AshenOath 总体架构图](docs/arch/diagrams/architecture-overview.svg)
