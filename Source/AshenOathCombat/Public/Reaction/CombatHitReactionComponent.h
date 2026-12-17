@@ -25,7 +25,8 @@ public:
 	void ConfigureGameplayTags(
 		const FGameplayTag& ReactionTag,
 		const FGameplayTag& TerminalStateTag,
-		const FGameplayTag& InterruptibleAbilityTag
+		const FGameplayTag& InterruptibleAbilityTag,
+		const FGameplayTag& ReactionImmunityTag = FGameplayTag()
 	);
 
 	// Releases reaction-owned state before a terminal animation takes over.
@@ -57,6 +58,9 @@ private:
 
 	UPROPERTY(Transient)
 	FGameplayTag InterruptibleAbilityTag;
+
+	UPROPERTY(Transient)
+	FGameplayTag ReactionImmunityTag;
 
 	TWeakObjectPtr<ACharacter> CharacterOwner;
 	TWeakObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;

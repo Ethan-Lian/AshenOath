@@ -1,7 +1,7 @@
-#include "AbilitySystem/Ability/AshenOathHealAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHealAbility.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
-#include "AbilitySystem/Data/AshenOathHealActionData.h"
+#include "AbilitySystem/Data/Player/AshenOathHealActionData.h"
 #include "AbilitySystemComponent.h"
 #include "ActiveGameplayEffectHandle.h"
 #include "Animation/AnimInstance.h"

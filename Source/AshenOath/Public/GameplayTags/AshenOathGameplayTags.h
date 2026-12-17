@@ -12,6 +12,7 @@ namespace AshenOathGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_BossCombo);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_BossChargedSwing);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_BossDashSwing);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_BossSoulStar);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Cost_Stamina);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
 

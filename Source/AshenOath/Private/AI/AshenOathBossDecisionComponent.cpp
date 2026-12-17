@@ -1,15 +1,17 @@
 #include "AI/AshenOathBossDecisionComponent.h"
 
-#include "AbilitySystem/Data/AshenOathBossDashSwingActionData.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossSoulStarAbility.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossDashSwingActionData.h"
+#include "AbilitySystem/AshenOathAttributeSet.h"
+#include "AbilitySystemComponent.h"
+#include "Components/StateTreeComponent.h"
 #include "Death/CombatDeathComponent.h"
+#include "Game/AshenOathGameMode.h"
+#include "GameplayTags/AshenOathGameplayTags.h"
 #include "Kismet/GameplayStatics.h"
+#include "Reaction/CombatHitReactionComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogAshenOathBossUtility, Log, All);
-
-namespace
-{
-	constexpr int32 BossAttackCount = 4;
-}
 
 UAshenOathBossDecisionComponent::UAshenOathBossDecisionComponent()
 {
@@ -52,6 +54,137 @@ void UAshenOathBossDecisionComponent::InitializeDecisionStream(const int32 Seed)
 	}
 }
 
+void UAshenOathBossDecisionComponent::StartWatchingForSoulStar()
+{
+	AAshenOathBossCharacter* Boss = CastChecked<AAshenOathBossCharacter>(GetOwner());
+	if (BossHealthChangedHandle.IsValid() || !Boss->SoulStarAbilitySpecHandle.IsValid())
+	{
+		return;
+	}
+
+	UAbilitySystemComponent* ASC = Boss->GetAbilitySystemComponent();
+	BossHealthChangedHandle = ASC
+		->GetGameplayAttributeValueChangeDelegate(UAshenOathAttributeSet::GetHealthAttribute())
+		.AddUObject(this, &ThisClass::HandleBossHealthChanged);
+	AbilityEndedHandle = ASC->OnAbilityEnded.AddUObject(this, &ThisClass::HandleSoulStarAbilityEnded);
+}
+
+void UAshenOathBossDecisionComponent::StopWatchingForSoulStar()
+{
+	AAshenOathBossCharacter* Boss = CastChecked<AAshenOathBossCharacter>(GetOwner());
+	if (BossHealthChangedHandle.IsValid())
+	{
+		UAbilitySystemComponent* ASC = Boss->GetAbilitySystemComponent();
+		ASC->GetGameplayAttributeValueChangeDelegate(UAshenOathAttributeSet::GetHealthAttribute())
+			.Remove(BossHealthChangedHandle);
+		ASC->OnAbilityEnded.Remove(AbilityEndedHandle);
+		BossHealthChangedHandle.Reset();
+		AbilityEndedHandle.Reset();
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SoulStarTransitionTimer);
+	}
+	bAligningAfterSoulStar = false;
+	ReleaseSoulStarTransitionProtection();
+}
+
+void UAshenOathBossDecisionComponent::HandleBossHealthChanged(const FOnAttributeChangeData& ChangeData)
+{
+	AAshenOathBossCharacter* Boss = CastChecked<AAshenOathBossCharacter>(GetOwner());
+	UWorld* World = GetWorld();
+	const AAshenOathGameMode* GameMode = World ? World->GetAuthGameMode<AAshenOathGameMode>() : nullptr;
+	const float Threshold = Boss->GetAttributeSet()->GetMaxHealth() * SecondPhaseHealthFraction;
+	if (bSoulStarTriggered || !GameMode || !GameMode->IsCombatActive() ||
+		ChangeData.NewValue <= 0.0f || ChangeData.NewValue >= Threshold || ChangeData.OldValue < Threshold)
+	{
+		return;
+	}
+
+	bSoulStarTriggered = true;
+	bSoulStarTransitionPending = true;
+	SoulStarTransitionTimer = World->GetTimerManager().SetTimerForNextTick(this, &ThisClass::BeginSoulStarPhase);
+
+	// DamageResolved follows the Health notification on the same hit. Protect the transition before it can stagger the Boss.
+	Boss->GetAbilitySystemComponent()->AddLooseGameplayTag(AshenOathGameplayTags::State_Invulnerable);
+}
+
+void UAshenOathBossDecisionComponent::BeginSoulStarPhase()
+{
+	SoulStarTransitionTimer.Invalidate();
+	AAshenOathBossCharacter* Boss = CastChecked<AAshenOathBossCharacter>(GetOwner());
+	UWorld* World = GetWorld();
+	const AAshenOathGameMode* GameMode = World ? World->GetAuthGameMode<AAshenOathGameMode>() : nullptr;
+	if (!bSoulStarTransitionPending || !GameMode || !GameMode->IsCombatActive() || Boss->DeathComponent->IsDeathStarted())
+	{
+		ReleaseSoulStarTransitionProtection();
+		return;
+	}
+
+	// Exit the old StateTree task before creating the ultimate's request. The old task can only cancel its own request.
+	Boss->StateTreeComponent->StopLogic(TEXT("Boss Soul Star phase"));
+	ClearPendingCombatDecision();
+	Boss->CancelCombatAbilities();
+	Boss->HitReactionComponent->ResetReaction();
+	if (!bSoulStarTransitionPending)
+	{
+		return;
+	}
+
+	const FAshenOathBossAttackStartResult Result = Boss->RequestBossAttack(EAshenOathBossAttackType::SoulStar);
+	ReleaseSoulStarTransitionProtection();
+	if (Result.State != EAshenOathBossAttackStartState::Running)
+	{
+		if (Result.State != EAshenOathBossAttackStartState::Succeeded)
+		{
+			UE_LOG(LogAshenOathBossUtility, Warning, TEXT("Boss Soul Star could not start (%s)"), *GetNameSafe(Boss));
+		}
+		ScheduleCombatResume();
+	}
+}
+
+void UAshenOathBossDecisionComponent::HandleSoulStarAbilityEnded(const FAbilityEndedData& EndedData)
+{
+	const AAshenOathBossCharacter* Boss = CastChecked<AAshenOathBossCharacter>(GetOwner());
+	if (bSoulStarTriggered && EndedData.AbilitySpecHandle == Boss->SoulStarAbilitySpecHandle)
+	{
+		bAligningAfterSoulStar = !EndedData.bWasCancelled;
+		ScheduleCombatResume(bAligningAfterSoulStar ? UAshenOathBossSoulStarAbility::LandingBlendOutSeconds : 0.0f);
+	}
+}
+
+void UAshenOathBossDecisionComponent::ScheduleCombatResume(const float DelaySeconds)
+{
+	if (BossHealthChangedHandle.IsValid() && !SoulStarTransitionTimer.IsValid())
+	{
+		FTimerManager& TimerManager = GetWorld()->GetTimerManager();
+		if (DelaySeconds > 0.0f)
+		{
+			TimerManager.SetTimer(SoulStarTransitionTimer, this, &ThisClass::ResumeCombat, DelaySeconds);
+		}
+		else
+		{
+			SoulStarTransitionTimer = TimerManager.SetTimerForNextTick(this, &ThisClass::ResumeCombat);
+		}
+	}
+}
+
+void UAshenOathBossDecisionComponent::ResumeCombat()
+{
+	SoulStarTransitionTimer.Invalidate();
+	CastChecked<AAshenOathBossCharacter>(GetOwner())->StartCombatLogic();
+}
+
+void UAshenOathBossDecisionComponent::ReleaseSoulStarTransitionProtection()
+{
+	if (bSoulStarTransitionPending)
+	{
+		bSoulStarTransitionPending = false;
+		CastChecked<AAshenOathBossCharacter>(GetOwner())->GetAbilitySystemComponent()->RemoveLooseGameplayTag(
+			AshenOathGameplayTags::State_Invulnerable);
+	}
+}
+
 void UAshenOathBossDecisionComponent::ReleasePressureWhileObserving(const float DeltaSeconds)
 {
 	Pressure = FMath::Max(0.0f, Pressure - PressureConfig.ReleasePerSecond * DeltaSeconds);
@@ -81,6 +214,9 @@ const FAshenOathBossAttackUtilityConfig& UAshenOathBossDecisionComponent::GetUti
 		return ChargedSwingUtility;
 	case EAshenOathBossAttackType::DashSwing:
 		return DashSwingUtility;
+	case EAshenOathBossAttackType::SoulStar:
+	case EAshenOathBossAttackType::Count:
+		break;
 	}
 
 	checkNoEntry();
@@ -129,7 +265,7 @@ void UAshenOathBossDecisionComponent::BuildRankedAttacks(
 	float MeleeRange,
 	float DashMinStartRange,
 	float DashMaxStartRange,
-	TArray<FAshenOathBossScoredAttack, TInlineAllocator<4>>& OutRanked)
+	TArray<FAshenOathBossScoredAttack, TInlineAllocator<AshenOathBossAttackCount>>& OutRanked)
 {
 	OutRanked.Reset();
 	const AAshenOathBossCharacter* Boss =
@@ -155,7 +291,7 @@ void UAshenOathBossDecisionComponent::BuildRankedAttacks(
 		}
 
 		const int32 AttackIndex = static_cast<int32>(AttackType);
-		check(AttackIndex >= 0 && AttackIndex < BossAttackCount);
+		check(AttackIndex >= 0 && AttackIndex < AshenOathBossAttackCount);
 
 		const FAshenOathBossAttackUtilityConfig& Config =
 			GetUtilityConfig(AttackType);
@@ -204,7 +340,7 @@ void UAshenOathBossDecisionComponent::RecordAcceptedAttack(EAshenOathBossAttackT
 	}
 
 	const int32 AttackIndex = static_cast<int32>(AttackType);
-	check(AttackIndex >= 0 && AttackIndex < BossAttackCount);
+	check(AttackIndex >= 0 && AttackIndex < AshenOathBossAttackCount);
 
 	LastAcceptedTimeSeconds[AttackIndex] = World->GetTimeSeconds();
 	Pressure = FMath::Min(1.0f, Pressure + GetUtilityConfig(AttackType).PressureCost);
@@ -247,7 +383,9 @@ bool UAshenOathBossDecisionComponent::ChooseFirstPhaseCombatIntent(
 	Decision.DashMinStartRange = DashMinStartRange;
 	Decision.DashMaxStartRange = DashMaxStartRange;
 	Decision.ApproachRange = MeleeRange;
-	if (bNeedsBreather)
+	// Observe can turn at a limited speed before an attack or approach snaps to the target.
+	bAligningAfterSoulStar = bAligningAfterSoulStar && Snapshot.FacingAngleDegrees > 1.0f;
+	if (bNeedsBreather || bAligningAfterSoulStar)
 	{
 		Decision.Intent = EAshenOathBossCombatIntent::Wait;
 	}
@@ -298,19 +436,15 @@ bool UAshenOathBossDecisionComponent::CaptureFirstPhaseCombatSnapshot(
 
 	OutSnapshot.WorldTimeSeconds = World->GetTimeSeconds();
 	OutSnapshot.RecentAcceptedAttacks = RecentAcceptedAttacks;
-	for (int32 Index = 0; Index < BossAttackCount; ++Index)
+	for (int32 Index = 0; Index < AshenOathBossAttackCount; ++Index)
 	{
 		OutSnapshot.LastAcceptedTimeSeconds[Index] = LastAcceptedTimeSeconds[Index];
 	}
-	for (const EAshenOathBossAttackType AttackType : {
-		EAshenOathBossAttackType::SingleSwing,
-		EAshenOathBossAttackType::Combo,
-		EAshenOathBossAttackType::ChargedSwing,
-		EAshenOathBossAttackType::DashSwing
-	})
+	for (int32 Index = 0; Index < AshenOathBossAttackCount; ++Index)
 	{
+		const EAshenOathBossAttackType AttackType = static_cast<EAshenOathBossAttackType>(Index);
 		FGameplayAbilitySpecHandle SpecHandle;
-		if (Boss->CanStartBossAttack(AttackType, SpecHandle))
+		if (AttackType != EAshenOathBossAttackType::SoulStar && Boss->CanStartBossAttack(AttackType, SpecHandle))
 		{
 			OutSnapshot.AvailableAttacks.Add(AttackType);
 		}
@@ -329,6 +463,11 @@ bool UAshenOathBossDecisionComponent::IsCurrentCombatTarget(const AActor* Target
 
 	const UCombatDeathComponent* TargetDeath = TargetActor->FindComponentByClass<UCombatDeathComponent>();
 	return !TargetDeath || !TargetDeath->IsDeathStarted();
+}
+
+bool UAshenOathBossDecisionComponent::IsAttackAllowed(const EAshenOathBossAttackType AttackType) const
+{
+	return AttackType == EAshenOathBossAttackType::SoulStar ? bSoulStarTransitionPending : !bSoulStarTransitionPending;
 }
 
 EAshenOathBossCombatIntent UAshenOathBossDecisionComponent::GetPendingCombatIntent()

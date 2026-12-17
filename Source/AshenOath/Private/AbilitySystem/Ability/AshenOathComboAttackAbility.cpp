@@ -1,5 +1,5 @@
-#include "AbilitySystem/Ability/AshenOathComboAttackAbility.h"
-#include "AbilitySystem/Data/AshenOathComboAttackData.h"
+#include "AbilitySystem/Ability/Player/AshenOathComboAttackAbility.h"
+#include "AbilitySystem/Data/Player/AshenOathComboAttackData.h"
 #include "AbilitySystem/Tasks/AshenOathAbilityTask_ComboTargetAssist.h"
 
 #include "Animation/AnimInstance.h"

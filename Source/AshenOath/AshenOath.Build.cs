@@ -26,11 +26,13 @@ public class AshenOath : ModuleRules
 			new string[]
 			{
 				"AIModule",
+				"CascadeRuntime",
 				"GameplayTasks",
 				"StateTreeModule",
 				"GameplayStateTreeModule",
 				"LevelSequence",
-				"MovieScene"
+				"MovieScene",
+				"Niagara"
 			}
 		);
 	}

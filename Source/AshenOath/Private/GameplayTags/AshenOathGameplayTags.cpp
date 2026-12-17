@@ -57,6 +57,12 @@ namespace AshenOathGameplayTags
 	);
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		Ability_Action_BossSoulStar,
+		"Ability.Action.BossSoulStar",
+		"Identifies the Boss Soul Star summon ability."
+	);
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		Data_Cost_Stamina,
 		"Data.Cost.Stamina",
 		"SetByCaller magnitude for an action-authored Stamina change."

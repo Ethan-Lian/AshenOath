@@ -3,7 +3,13 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Characters/AshenOathBossCharacter.h"
+#include "TimerManager.h"
 #include "AshenOathBossDecisionComponent.generated.h"
+
+struct FAbilityEndedData;
+struct FOnAttributeChangeData;
+
+inline constexpr int32 AshenOathBossAttackCount = static_cast<int32>(EAshenOathBossAttackType::Count);
 
 USTRUCT(BlueprintType)
 struct FAshenOathBossAttackUtilityConfig
@@ -67,7 +73,7 @@ struct FAshenOathBossCombatDecision
 	float MeleeRange = 0.0f;
 	float DashMinStartRange = 0.0f;
 	float DashMaxStartRange = 0.0f;
-	TArray<FAshenOathBossScoredAttack, TInlineAllocator<4>> RankedAttacks;
+	TArray<FAshenOathBossScoredAttack, TInlineAllocator<AshenOathBossAttackCount>> RankedAttacks;
 };
 
 // Immutable inputs for one attack selection.
@@ -77,12 +83,12 @@ struct FAshenOathBossCombatSnapshot
 	float Distance2D = 0.0f;
 	float FacingAngleDegrees = 0.0f;
 	float WorldTimeSeconds = 0.0f;
-	TArray<EAshenOathBossAttackType, TInlineAllocator<4>> AvailableAttacks;
+	TArray<EAshenOathBossAttackType, TInlineAllocator<AshenOathBossAttackCount>> AvailableAttacks;
 	TArray<EAshenOathBossAttackType, TInlineAllocator<2>> RecentAcceptedAttacks;
-	float LastAcceptedTimeSeconds[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
+	float LastAcceptedTimeSeconds[AshenOathBossAttackCount] = {};
 };
 
-/** Owns the Boss's first-phase selection state; the Character owns GAS execution. */
+/** Owns the Boss's attack selection state; the Character owns GAS execution. */
 UCLASS()
 class ASHENOATH_API UAshenOathBossDecisionComponent : public UActorComponent
 {
@@ -92,6 +98,8 @@ public:
 	UAshenOathBossDecisionComponent();
 
 	void InitializeDecisionStream(int32 Seed);
+	void StartWatchingForSoulStar();
+	void StopWatchingForSoulStar();
 
 	// Called exclusively by Observe Tick, after validating the current combat target.
 	void ReleasePressureWhileObserving(float DeltaSeconds);
@@ -113,12 +121,20 @@ public:
 	void ClearPendingCombatDecision();
 
 	bool IsCurrentCombatTarget(const AActor* TargetActor) const;
+	bool IsAttackAllowed(EAshenOathBossAttackType AttackType) const;
 
 	bool TryConsumeApproachDecision(float& OutRange);
 
 	FAshenOathBossAttackStartResult RequestSelectedCombatAttack();
 
 private:
+	void HandleBossHealthChanged(const FOnAttributeChangeData& ChangeData);
+	void BeginSoulStarPhase();
+	void HandleSoulStarAbilityEnded(const FAbilityEndedData& EndedData);
+	void ScheduleCombatResume(float DelaySeconds = 0.0f);
+	void ResumeCombat();
+	void ReleaseSoulStarTransitionProtection();
+
 	bool CaptureFirstPhaseCombatSnapshot(
 		AActor* TargetActor,
 		FAshenOathBossCombatSnapshot& OutSnapshot
@@ -136,15 +152,22 @@ private:
 		float MeleeRange,
 		float DashMinStartRange,
 		float DashMaxStartRange,
-		TArray<FAshenOathBossScoredAttack, TInlineAllocator<4>>& OutRanked
+		TArray<FAshenOathBossScoredAttack, TInlineAllocator<AshenOathBossAttackCount>>& OutRanked
 	);
 
 	void RecordAcceptedAttack(EAshenOathBossAttackType AttackType);
 
 	FAshenOathBossCombatDecision PendingCombatDecision;
+	FDelegateHandle BossHealthChangedHandle;
+	FDelegateHandle AbilityEndedHandle;
+	FTimerHandle SoulStarTransitionTimer;
+	bool bSoulStarTriggered = false;
+	bool bSoulStarTransitionPending = false;
+	bool bAligningAfterSoulStar = false;
+
 	FRandomStream CombatDecisionRandomStream;
 	TArray<EAshenOathBossAttackType, TInlineAllocator<2>> RecentAcceptedAttacks;
-	float LastAcceptedTimeSeconds[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
+	float LastAcceptedTimeSeconds[AshenOathBossAttackCount] = {};
 	float Pressure = 0.0f;
 	bool bNeedsBreather = false;
 	float LastMeleeRange = 0.0f;
@@ -165,4 +188,7 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|AI|Utility")
 	FAshenOathBossAttackUtilityConfig DashSwingUtility;
+
+	UPROPERTY(EditDefaultsOnly, Category = "AshenOath|AI|Phase", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SecondPhaseHealthFraction = 0.5f;
 };

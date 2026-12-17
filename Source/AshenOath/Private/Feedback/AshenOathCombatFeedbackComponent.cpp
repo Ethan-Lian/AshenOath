@@ -1,10 +1,11 @@
 #include "Feedback/AshenOathCombatFeedbackComponent.h"
 
+#include "CascadeFunctionLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PointLightComponent.h"
-#include "AbilitySystem/Data/AshenOathHeavyAttackData.h"
+#include "AbilitySystem/Data/Player/AshenOathHeavyAttackData.h"
 #include "Feedback/AshenOathChargeState.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -120,7 +121,7 @@ uint32 UAshenOathCombatFeedbackComponent::BeginChargeFeedback(const UAshenOathHe
 	}
 	if (Data->ChargeLoopEffect)
 	{
-		ChargeLoopParticle = UGameplayStatics::SpawnEmitterAttached(Data->ChargeLoopEffect, Mesh,
+		ChargeLoopParticle = UCascadeFunctionLibrary::SpawnEmitterAttached(Data->ChargeLoopEffect, Mesh,
 			Data->ChargeFeedbackSocket, FVector::ZeroVector, FRotator::ZeroRotator,
 			FVector(Data->ChargeEffectScale * 0.4f));
 	}
@@ -250,7 +251,7 @@ void UAshenOathCombatFeedbackComponent::PlayChargeCue(USoundBase* Sound, UPartic
 	}
 	if (Effect)
 	{
-		ChargeCueParticles.Add(UGameplayStatics::SpawnEmitterAttached(Effect, Mesh, Data->ChargeFeedbackSocket,
+		ChargeCueParticles.Add(UCascadeFunctionLibrary::SpawnEmitterAttached(Effect, Mesh, Data->ChargeFeedbackSocket,
 			FVector::ZeroVector, FRotator::ZeroRotator, FVector(Scale)));
 	}
 }
@@ -381,7 +382,7 @@ void UAshenOathCombatFeedbackComponent::StopCombatVocals()
 }
 
 void UAshenOathCombatFeedbackComponent::HandleDamageResolved(
-	const FCombatDamageAttempt& /*Attempt*/, ECombatDamageResult Result)
+	const FCombatDamageAttempt& Attempt, ECombatDamageResult Result)
 {
 	AActor* Owner = GetOwner();
 
@@ -415,9 +416,9 @@ void UAshenOathCombatFeedbackComponent::HandleDamageResolved(
 		NextPainTime = World->GetTimeSeconds() + PainCooldown;
 	}
 
-	if (IsValid(HitEffect))
+	if (!Attempt.bSuppressTargetHitEffect && IsValid(HitEffect))
 	{
-		UGameplayStatics::SpawnEmitterAtLocation(this, HitEffect.Get(), Location);
+		UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, HitEffect.Get(), Location);
 	}
 }
 
@@ -477,7 +478,7 @@ void UAshenOathCombatFeedbackComponent::PlayDeathGroundImpact(const FVector& Loc
 	UE_LOG(LogAshenOathVocals, Verbose, TEXT("%s death ground impact at %s"), *GetNameSafe(GetOwner()), *Location.ToCompactString());
 	if (DeathGroundEffect)
 	{
-		UParticleSystemComponent* Particle = UGameplayStatics::SpawnEmitterAtLocation(this, DeathGroundEffect,
+		UParticleSystemComponent* Particle = UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, DeathGroundEffect,
 			Location + Normal * 3.0f, Normal.Rotation() - FRotator(90, 0, 0),
 			FVector(DeathGroundScale));
 		DeathParticles.Add(Particle);
@@ -570,7 +571,7 @@ void UAshenOathCombatFeedbackComponent::TickComponent(
 			USkeletalMeshComponent* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
 			if (Mesh)
 			{
-				if (UParticleSystemComponent* Particle = UGameplayStatics::SpawnEmitterAttached(DeathEffect, Mesh, TEXT("pelvis")))
+				if (UParticleSystemComponent* Particle = UCascadeFunctionLibrary::SpawnEmitterAttached(DeathEffect, Mesh, TEXT("pelvis")))
 				{
 					Particle->SetWorldScale3D(FVector(DeathEffectScale));
 					DeathParticles.Add(Particle);

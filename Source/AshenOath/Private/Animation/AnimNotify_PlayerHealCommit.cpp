@@ -1,6 +1,6 @@
 #include "Animation/AnimNotify_PlayerHealCommit.h"
 
-#include "AbilitySystem/Ability/AshenOathHealAbility.h"
+#include "AbilitySystem/Ability/Player/AshenOathHealAbility.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "Animation/ActiveMontageInstanceScope.h"

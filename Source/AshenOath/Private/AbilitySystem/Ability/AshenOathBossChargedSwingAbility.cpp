@@ -1,6 +1,6 @@
-#include "AbilitySystem/Ability/AshenOathBossChargedSwingAbility.h"
+#include "AbilitySystem/Ability/Boss/AshenOathBossChargedSwingAbility.h"
 
-#include "AbilitySystem/Data/AshenOathBossChargedSwingActionData.h"
+#include "AbilitySystem/Data/Boss/AshenOathBossChargedSwingActionData.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "GameplayTags/AshenOathGameplayTags.h"

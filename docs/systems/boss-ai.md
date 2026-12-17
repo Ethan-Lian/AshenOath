@@ -2,6 +2,12 @@
 
 实现：[Decision Component](../../Source/AshenOath/Private/AI/AshenOathBossDecisionComponent.cpp)、[StateTree Tasks](../../Source/AshenOath/Private/AI/Tasks/AshenOathBossCombatTasks.cpp)、[Boss Character](../../Source/AshenOath/Private/Characters/AshenOathBossCharacter.cpp)。招式执行见 [战斗动作](combat-actions.md)。
 
+## 亡魂天坠（Soul Star）
+
+常规攻击由 Utility Scoring 排序。亡魂天坠由 Decision Component 监听生命值变化触发。战斗中 Boss 生命值从阈值及以上降到阈值以下且仍存活时，组件锁定本次触发并在下一帧开始转阶段。阈值由 `SecondPhaseHealthFraction` 配置，默认是最大生命值的 50%。同一场战斗只触发一次。
+
+[BossSoulStarAbility](../../Source/AshenOath/Private/AbilitySystem/Ability/Boss/AshenOathBossSoulStarAbility.cpp) 管理技能生命周期。[SoulStar](../../Source/AshenOath/Private/Actors/AshenOathSoulStar.cpp) 分批发射骷髅，[SoulSkullPoolComponent](../../Source/AshenOath/Private/Actors/AshenOathSoulSkullPoolComponent.cpp) 负责预热、借出与归还。容量计算和耗时见[性能报告](../performance/soul-star-projectile-pool.md)。
+
 ## 决策循环
 
 StateTree 编排 Decide、Approach、Observe、Attack、Recovery。Wait 进入 Observe，接近后重新决策，攻击后进入 Recovery。
