@@ -14,4 +14,4 @@ Controller 管绑定和 Mapping Context，向当前 Character 转发移动意图
 
 输入资源与角色行为分开，其他行为入口也能复用角色规则。代价是维护请求接口，Controller 仍显式依赖玩家 Character 类型。
 
-映射生命周期、镜头和朝向行为见 [玩家控制与镜头](../systems/player-control-camera.md)。
+映射生命周期、镜头和朝向行为见 [PlayerController](../../Source/AshenOath/Private/Player/AshenOathPlayerController.cpp) 和 [PlayerCharacter](../../Source/AshenOath/Private/Characters/AshenOathPlayerCharacter.cpp)。
